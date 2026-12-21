@@ -194,8 +194,8 @@ func regConfig(cfg *Config, ids identities, imei string, ue netip.Addr, pcscf []
 	}
 	var addrs []netip.AddrPort
 	for _, ip := range pcscf {
-		if a, ok := netip.AddrFromSlice(ip.To4()); ok {
-			addrs = append(addrs, netip.AddrPortFrom(a, port))
+		if a, ok := netip.AddrFromSlice(ip); ok {
+			addrs = append(addrs, netip.AddrPortFrom(a.Unmap(), port))
 		}
 	}
 	rc := reg.Config{IMPI: ids.IMPI, IMPU: ids.IMPU, Domain: ids.Domain, IMEI: imei, UEAddr: ue,
@@ -299,6 +299,12 @@ func discoverPDN(ctx context.Context, cfg *Config, link *ATLink, profile int, lo
 	} else {
 		logger.Warn("CGCONTRDP", "profile", profile, "err", err)
 	}
+
+	if info.Local == nil {
+		if out, err := link.query(ctx, fmt.Sprintf("AT+CGPADDR=%d", profile)); err == nil {
+			info.Local = parseCGPADDR(out, profile)
+		}
+	}
 	iface, localIP, err := findIMSIface(cfg.Interface, info.Local)
 	if err != nil {
 		return pdnEnv{}, fmt.Errorf("IMS PDN interface: %w", err)
@@ -340,7 +346,8 @@ func buildLiveStack(cfg *Config, logger *slog.Logger) (*netStack, error) {
 // network.
 func buildStack(ctx context.Context, cfg *Config, link *ATLink, env pdnEnv, logger *slog.Logger) (*netStack, error) {
 	iface, pcscf := env.iface, env.pcscf
-	ue, _ := netip.AddrFromSlice(env.local.To4())
+	ue, _ := netip.AddrFromSlice(env.local)
+	ue = ue.Unmap()
 
 	imei := cfg.IMEI
 	if imei == "" || imei == "auto" {

@@ -598,7 +598,7 @@ func (s *service) watch(ctx context.Context, call *dataCall, env pdnEnv, tr *reg
 			return callDown(call, endPDNLost)
 		case <-tick.C:
 		}
-		if ip, err := firstIPv4(env.iface); err != nil || !ip.Equal(env.local) {
+		if ip, err := interfaceIMSIP(env.iface, env.local); err != nil || !ip.Equal(env.local) {
 			return endPDNLost, fmt.Errorf("%s lost the IMS address", env.iface)
 		}
 		if n%2 == 0 { // every 10 s: radio access type and the list of phones
@@ -682,7 +682,11 @@ type hostRoutes struct {
 func addHostRoutes(iface string, ips []net.IP) (*hostRoutes, error) {
 	r := &hostRoutes{iface: iface}
 	for _, ip := range ips {
-		dst := ip.String() + "/32"
+		prefix := "/32"
+		if ip.To4() == nil {
+			prefix = "/128"
+		}
+		dst := ip.String() + prefix
 		if out, err := exec.Command("ip", "route", "replace", dst, "dev", iface).CombinedOutput(); err != nil {
 			return r, fmt.Errorf("ip route replace %s dev %s: %v: %s", dst, iface, err, bytes.TrimSpace(out))
 		}

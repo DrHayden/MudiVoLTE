@@ -55,7 +55,7 @@ var defaultRouteIface = func() string {
 // route.
 func findIMSIface(cfgName string, want net.IP) (string, net.IP, error) {
 	if cfgName != "" && cfgName != "auto" {
-		ip, err := firstIPv4(cfgName)
+		ip, err := interfaceIMSIP(cfgName, want)
 		if err != nil {
 			return "", nil, err
 		}
@@ -70,7 +70,7 @@ func findIMSIface(cfgName string, want net.IP) (string, net.IP, error) {
 		if !strings.HasPrefix(iface.Name, "rmnet_data") {
 			continue
 		}
-		ip, err := firstIPv4(iface.Name)
+		ip, err := interfaceIMSIP(iface.Name, want)
 		if err != nil || ip == nil {
 			continue
 		}
@@ -139,10 +139,10 @@ func parseCGCONTRDP(out string) pdnInfo {
 			info.APN = f[2]
 		}
 		if len(f) > 3 && info.Local == nil {
-			info.Local = ipv4Field(f[3])
+			info.Local = imsAddress(f[3])
 		}
 		for k := 7; k <= 8 && k < len(f); k++ {
-			if ip := ipv4Field(f[k]); ip != nil && !seen[ip.String()] {
+			if ip := imsAddress(f[k]); ip != nil && !seen[ip.String()] {
 				seen[ip.String()] = true
 				info.PCSCF = append(info.PCSCF, ip)
 			}
@@ -292,4 +292,91 @@ func isHex(s string) bool {
 		}
 	}
 	return len(s) > 0
+}
+
+// Parse IPv4 and IPv6 modem addresses.
+func imsAddress(value string) net.IP {
+	if ip := ipv4Field(value); ip != nil {
+		return ip
+	}
+
+	value = strings.SplitN(value, "/", 2)[0]
+	ip := net.ParseIP(value)
+
+	if ip == nil {
+		parts := strings.Split(value, ".")
+		if len(parts) != 16 && len(parts) != 32 {
+			return nil
+		}
+
+		ip = make(net.IP, 16)
+		for i := 0; i < 16; i++ {
+			n, err := strconv.ParseUint(parts[i], 10, 8)
+			if err != nil {
+				return nil
+			}
+			ip[i] = byte(n)
+		}
+	}
+
+	if !ip.IsGlobalUnicast() {
+		return nil
+	}
+	return ip
+}
+
+// Match the negotiated IMS address against interface addresses.
+func interfaceIMSIP(name string, want net.IP) (net.IP, error) {
+	if want == nil {
+		return firstIPv4(name)
+	}
+
+	addrs, err := netAddrs(name)
+	if err != nil {
+		return nil, err
+	}
+
+	for _, addr := range addrs {
+		if n, ok := addr.(*net.IPNet); ok {
+			if n.IP.Equal(want) {
+				return n.IP, nil
+			}
+		}
+	}
+
+	return nil, fmt.Errorf("%s has no matching IMS address", name)
+}
+
+// Read the IMS address assigned to a specific modem context.
+func parseCGPADDR(out string, profile int) net.IP {
+	var ipv6 net.IP
+
+	for _, line := range strings.Split(out, "\n") {
+		line = strings.TrimSpace(line)
+		if !strings.HasPrefix(line, "+CGPADDR:") {
+			continue
+		}
+
+		fields := strings.Split(
+			strings.TrimPrefix(line, "+CGPADDR:"), ",",
+		)
+
+		cid, err := strconv.Atoi(strings.TrimSpace(fields[0]))
+		if err != nil || cid != profile {
+			continue
+		}
+
+		for _, field := range fields[1:] {
+			ip := imsAddress(strings.Trim(field, " \"\r"))
+			if ip == nil {
+				continue
+			}
+			if ip.To4() != nil {
+				return ip
+			}
+			ipv6 = ip
+		}
+	}
+
+	return ipv6
 }

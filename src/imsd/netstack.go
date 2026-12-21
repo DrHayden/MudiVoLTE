@@ -149,7 +149,7 @@ func (st *netStack) bindRTP() (*net.UDPConn, error) {
 	var last error
 	for i := 0; i < 20; i++ {
 		port := 40000 + 2*mrand.IntN(5000)
-		c, err := lc.ListenPacket(context.Background(), "udp4", netip.AddrPortFrom(st.ue, uint16(port)).String())
+		c, err := lc.ListenPacket(context.Background(), "udp", netip.AddrPortFrom(st.ue, uint16(port)).String())
 		if err == nil {
 			return c.(*net.UDPConn), nil
 		}
