@@ -1,0 +1,46 @@
+name: Build MudiVoLTE IPv6
+
+on:
+  push:
+    branches:
+      - ipv6-ims-support
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04-arm
+    container: debian:13
+    timeout-minutes: 60
+
+    steps:
+      - name: Install dependencies
+        run: |
+          apt-get update
+          apt-get install -y build-essential curl \
+            file python3 golang-go git ca-certificates \
+            xz-utils pkg-config
+
+      - uses: actions/checkout@v4
+
+      - name: Test VoLTE library
+        working-directory: volte
+        run: CGO_ENABLED=0 go test ./...
+
+      - name: Test IMS daemon
+        working-directory: src/imsd
+        run: CGO_ENABLED=0 go test ./...
+
+      - name: Build ARM64 binaries
+        run: bash scripts/build-static.sh
+
+      - name: Build OpenWrt package
+        run: bash package/build.sh
+
+      - name: Upload package
+        uses: actions/upload-artifact@v4
+        with:
+          name: mudivolte-ipv6-arm64
+          path: dist/
+          if-no-files-found: error
