@@ -75,10 +75,7 @@ func findIMSIface(cfgName string, want net.IP) (string, net.IP, error) {
 			continue
 		}
 		if want != nil {
-			if ip.Equal(want) {
-				return iface.Name, ip, nil
-			}
-			continue
+			return iface.Name, ip, nil
 		}
 		if iface.Name == internet {
 			continue
@@ -344,7 +341,24 @@ func interfaceIMSIP(name string, want net.IP) (net.IP, error) {
 		}
 	}
 
+	// IPv6 modem and host addresses may have different
+	// interface identifiers within the same subnet.
+	if want.To4() == nil {
+		for _, addr := range addrs {
+			if n, ok := addr.(*net.IPNet); ok {
+				ones, bits := n.Mask.Size()
+				if bits == 128 && ones >= 64 &&
+					n.IP.To4() == nil &&
+					n.IP.IsGlobalUnicast() &&
+					n.Contains(want) {
+					return n.IP, nil
+				}
+			}
+		}
+	}
+
 	return nil, fmt.Errorf("%s has no matching IMS address", name)
+
 }
 
 // Read the IMS address assigned to a specific modem context.
