@@ -687,7 +687,7 @@ func addHostRoutes(iface string, ips []net.IP) (*hostRoutes, error) {
 			prefix = "/128"
 		}
 		dst := ip.String() + prefix
-		if out, err := exec.Command("ip", "route", "replace", dst, "dev", iface).CombinedOutput(); err != nil {
+		if out, err := exec.Command("ip", imsRouteArgs("replace", dst, iface)...).CombinedOutput(); err != nil {
 			return r, fmt.Errorf("ip route replace %s dev %s: %v: %s", dst, iface, err, bytes.TrimSpace(out))
 		}
 		r.dst = append(r.dst, dst)
@@ -700,7 +700,7 @@ func (r *hostRoutes) remove() {
 		return
 	}
 	for _, dst := range r.dst {
-		_ = exec.Command("ip", "route", "del", dst, "dev", r.iface).Run()
+		_ = exec.Command("ip", imsRouteArgs("del", dst, r.iface)...).Run()
 	}
 }
 
@@ -733,4 +733,13 @@ func ensureFirewall(log *slog.Logger) {
 		}
 		log.Warn("firewall: rule was missing, added to the running chain", "rule", r.marker)
 	}
+}
+
+// Select the correct routing address family.
+func imsRouteArgs(action, dst, iface string) []string {
+    args := []string{"route", action, dst, "dev", iface}
+    if strings.Contains(dst, ":") {
+        return append([]string{"-6"}, args...)
+    }
+    return args
 }
