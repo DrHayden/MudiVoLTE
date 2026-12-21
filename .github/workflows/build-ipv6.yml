@@ -33,7 +33,7 @@ jobs:
         run: CGO_ENABLED=0 go test ./...
 
       - name: Build ARM64 binaries
-        run: bash scripts/build-static.sh
+        run: GOFLAGS=-buildvcs=false bash scripts/build-static.sh
 
       - name: Build OpenWrt package
         run: bash package/build.sh
